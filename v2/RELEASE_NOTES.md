@@ -1,3 +1,12 @@
+## V2.0.37 — Xbox Mode shortcut diagnostics
+
+- Replaced the opaque `pynput` shortcut path with native Windows `SendInput`.
+- Corrected the native keyboard input structure for 64-bit Windows and explicitly marks the Windows key as an extended key.
+- Logs how many of the six shortcut events Windows accepted, along with the Windows error code when the complete chord is not accepted.
+- This confirms Windows input submission only; it does not prove Game Bar saved a clip.
+
+This is a compatibility improvement and diagnostic step for Windows 11 Xbox Mode. It does not introduce the native Game Bar companion widget planned for a future V3.
+
 ## TL;DR — What’s new since v2.0.23
 
 - **Simpler first launch:** Removed the mandatory controller-connection wizard. After the first-launch notice, the app starts in the system tray and continues monitoring for controllers, even when none is connected.
