@@ -2,6 +2,13 @@
 
 All notable changes to XboxControllerHotkey are documented here.
 
+## [2.0.36] - 2026-11-28
+
+### Changed
+- Removed the mandatory first-run controller connection wizard and its connection-method preference selection.
+- Launch directly into the system tray after the existing first-launch notice, even when no controller is connected.
+- Keep controller detection, automatic connection handling, and controller selection available from the running app.
+
 ## [2.0.34] - 2026-11-28
 
 ### TL;DR
