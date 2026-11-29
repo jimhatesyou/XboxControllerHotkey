@@ -54,7 +54,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.35"
+APP_VERSION = "2.0.37"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -226,37 +226,28 @@ def make_tray_icon(connected: bool) -> QIcon:
     return QIcon(canvas)
 
 
-def send_game_bar_record_that() -> None:
-    """Send Win+Alt+G using the same pynput path as the working V1.25 release."""
+def send_game_bar_record_that(log_callback=None) -> bool:
+    """Submit Win+Alt+G through native SendInput and report acceptance.
+
+    This confirms only whether Windows accepted the synthetic events, not
+    whether Game Bar ultimately saved a clip.
+    """
     if os.name != "nt":
-        return
+        if log_callback:
+            log_callback("SendInput unavailable: not running on Windows.")
+        return False
 
-    try:
-        from pynput.keyboard import Controller, Key
-        keyboard = Controller()
-        # Press modifiers first, then the trigger; release in reverse order.
-        keyboard.press(Key.cmd)
-        keyboard.press(Key.alt)
-        keyboard.press("g")
-        keyboard.release("g")
-        keyboard.release(Key.alt)
-        keyboard.release(Key.cmd)
-        return
-    except Exception:
-        # Keep a native fallback so a missing/broken pynput import does not
-        # silently disable capture. The primary supported build installs pynput.
-        pass
-
-    user32 = ctypes.windll.user32
     INPUT_KEYBOARD = 1
     KEYEVENTF_KEYUP = 0x0002
+    KEYEVENTF_EXTENDEDKEY = 0x0001
     VK_LWIN, VK_MENU, VK_G = 0x5B, 0x12, 0x47
+    ULONG_PTR = ctypes.c_size_t
 
     class KEYBDINPUT(ctypes.Structure):
         _fields_ = [
             ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
             ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
-            ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+            ("dwExtraInfo", ULONG_PTR),
         ]
 
     class INPUT_UNION(ctypes.Union):
@@ -265,16 +256,50 @@ def send_game_bar_record_that() -> None:
     class INPUT(ctypes.Structure):
         _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
 
-    def key(vk: int, up: bool = False):
-        extra = ctypes.c_ulong(0)
-        return INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(ki=KEYBDINPUT(
-            vk, 0, KEYEVENTF_KEYUP if up else 0, 0, ctypes.pointer(extra)
-        )))
+    def key(vk: int, flags: int = 0):
+        return INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(
+            ki=KEYBDINPUT(vk, 0, flags, 0, 0)
+        ))
 
-    sequence = [key(VK_LWIN), key(VK_MENU), key(VK_G),
-                key(VK_G, True), key(VK_MENU, True), key(VK_LWIN, True)]
-    arr = (INPUT * len(sequence))(*sequence)
-    user32.SendInput(len(sequence), ctypes.byref(arr), ctypes.sizeof(INPUT))
+    sequence = [
+        key(VK_LWIN, KEYEVENTF_EXTENDEDKEY),
+        key(VK_MENU),
+        key(VK_G),
+        key(VK_G, KEYEVENTF_KEYUP),
+        key(VK_MENU, KEYEVENTF_KEYUP),
+        key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+    ]
+    inputs = (INPUT * len(sequence))(*sequence)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    send_input = user32.SendInput
+    send_input.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    send_input.restype = wintypes.UINT
+    ctypes.set_last_error(0)
+    inserted = int(send_input(len(inputs), inputs, ctypes.sizeof(INPUT)))
+    error = ctypes.get_last_error()
+
+    if inserted == len(inputs):
+        message = (
+            f"SendInput accepted all {inserted}/{len(inputs)} Win+Alt+G events. "
+            "Game Bar capture itself is not yet confirmed."
+        )
+        success = True
+    else:
+        cleanup = (INPUT * 3)(
+            key(VK_G, KEYEVENTF_KEYUP),
+            key(VK_MENU, KEYEVENTF_KEYUP),
+            key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+        )
+        send_input(len(cleanup), cleanup, ctypes.sizeof(INPUT))
+        message = (
+            f"SendInput accepted only {inserted}/{len(inputs)} Win+Alt+G events "
+            f"(GetLastError={error}). Windows did not accept the complete chord."
+        )
+        success = False
+
+    if log_callback:
+        log_callback(message)
+    return success
 
 
 def get_xinput_battery() -> str:
@@ -921,147 +946,6 @@ def open_capture_settings():
     except Exception:
         return False
 
-
-class FirstRunSetup(QDialog):
-    """First-run connection preference and controller enrollment."""
-    METHODS = [
-        ("Xbox Wireless Adapter", "Microsoft proprietary wireless adapter", "radio-tower", "xbox_adapter"),
-        ("Bluetooth", "Built-in or USB Bluetooth", "bluetooth", "bluetooth"),
-        ("USB cable", "Direct wired connection", "usb", "usb"),
-    ]
-
-    def __init__(self, monitor: ControllerMonitor, settings: QSettings, parent=None):
-        super().__init__(parent)
-        self.monitor = monitor
-        self.settings = settings
-        self.selected_method = "auto"
-        self.detected_info = None
-        self.setWindowTitle(APP_NAME + " — Setup")
-        self.setFixedWidth(390)
-        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setStyleSheet("""
-            QDialog { background:transparent; color:#F2F4F7; }
-            QLabel { color:#F2F4F7; background:transparent; }
-            QLabel#muted { color:#9BA3AF; font-size:11px; }
-            QLabel#heading { font-size:18px; font-weight:700; }
-            QPushButton#method {
-                text-align:left; background:rgba(25,29,36,205); border:1px solid rgba(120,130,145,90);
-                border-radius:10px; padding:13px; color:#F2F4F7; font-size:12px;
-            }
-            QPushButton#method:hover { background:rgba(42,49,60,225); border:1px solid #647184; }
-            QPushButton#method:checked { background:rgba(32,56,43,235); border:1px solid #38B56A; }
-            QPushButton#continue {
-                background:#00D451; color:white; border:0; border-radius:9px;
-                padding:11px; font-weight:650;
-            }
-            QPushButton#continue:disabled { background:#343A44; color:#858D99; }
-            QPushButton#footer {
-                background:transparent; border:0; color:#8DBCF0; font-size:11px;
-                padding:5px;
-            }
-            QPushButton#footer:hover { color:#C1DEFF; }
-        """)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(11)
-
-        app_header = QLabel("XboxControllerHotkey")
-        app_header.setStyleSheet("color:#D8DEE8;font-size:10px;font-weight:600;")
-        layout.addWidget(app_header)
-
-        title = QLabel("Connect your controller")
-        title.setObjectName("heading")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title)
-        intro = QLabel("How do you normally connect your controller?")
-        intro.setObjectName("muted")
-        intro.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(intro)
-        layout.addSpacing(5)
-
-        self.method_buttons = []
-        for title_text, subtitle, icon_name, method_key in self.METHODS:
-            btn = QPushButton(f"{title_text}\n{subtitle}")
-            icon_assets = {
-                "xbox_adapter": "xbox-icon.png",
-                "bluetooth": "bluetooth-icon.png",
-                "usb": "usb-icon.png",
-            }
-            icon_path = resource_path(os.path.join("assets", icon_assets[method_key]))
-            if os.path.exists(icon_path):
-                btn.setIcon(QIcon(icon_path))
-                btn.setIconSize(QSize(28, 28))
-            btn.setObjectName("method")
-            btn.setCheckable(True)
-            btn.setAutoExclusive(True)
-            btn.clicked.connect(lambda checked=False, m=method_key: self.choose_method(m))
-            layout.addWidget(btn)
-            self.method_buttons.append(btn)
-
-        footer = QPushButton("Not sure?  Let the app detect it")
-        footer.setObjectName("footer")
-        footer.clicked.connect(lambda: self.choose_method("auto"))
-        layout.addWidget(footer, alignment=Qt.AlignmentFlag.AlignHCenter)
-
-        self.status = QLabel("Choose a connection method, then connect your controller.")
-        self.status.setObjectName("muted")
-        self.status.setWordWrap(True)
-        self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.status)
-
-        self.continue_button = QPushButton("Waiting for controller…")
-        self.continue_button.setObjectName("continue")
-        self.continue_button.setEnabled(False)
-        self.continue_button.clicked.connect(self.finish_setup)
-        layout.addWidget(self.continue_button)
-
-        self.scan_timer = QTimer(self)
-        self.scan_timer.setInterval(1000)
-        self.scan_timer.timeout.connect(self.scan)
-        self.scan_timer.start()
-        self.scan()
-
-    def paintEvent(self, event):
-        paint_custom_background(self, "setup-background.png", radius=16, overlay_alpha=115)
-        super().paintEvent(event)
-
-    def resizeEvent(self, event):
-        rounded_widget_mask(self, 16)
-        super().resizeEvent(event)
-
-    def choose_method(self, method):
-        self.selected_method = method
-        if method == "auto":
-            self.status.setText("Automatic detection selected. Connect your controller.")
-        else:
-            display = next((x[0] for x in self.METHODS if x[3] == method), method)
-            self.status.setText(f"Preferred connection: {display}. Connect your controller.")
-        self.scan()
-
-    def scan(self):
-        info = self.monitor.refresh()
-        if info:
-            self.detected_info = info
-            self.status.setText(f"Detected: {info.name}\nIs this the controller you want to use?")
-            self.continue_button.setText("Use this controller")
-            self.continue_button.setEnabled(True)
-        else:
-            self.detected_info = None
-            self.continue_button.setText("Waiting for controller…")
-            self.continue_button.setEnabled(False)
-
-    def finish_setup(self):
-        if not self.detected_info:
-            return
-        info = self.detected_info
-        self.settings.setValue("setupComplete", True)
-        self.settings.setValue("preferredConnection", self.selected_method)
-        self.settings.setValue("controllerGuid", info.guid)
-        self.settings.setValue("selectedControllerGuid", info.guid)
-        self.settings.setValue("controllerName", info.name)
-        self.settings.setValue("exclusiveDevice", True)
-        self.accept()
 
 
 
@@ -3024,7 +2908,7 @@ class XInputHotkeyWorker(threading.Thread):
                         f"XInput shortcut matched ({self.monitor.shortcut_controls}); sending Win+Alt+G"
                     )
                     self.record_callback()
-                    send_game_bar_record_that()
+                    send_game_bar_record_that(self.log_callback)
 
                 previous_combo = bool(combo)
             except Exception as exc:
@@ -3593,13 +3477,9 @@ def main():
             return 0
         settings.setValue("firstLaunchNoticeAcknowledged", True)
 
-    if not settings.value("setupComplete", False, type=bool):
-        setup_monitor = ControllerMonitor()
-        setup = FirstRunSetup(setup_monitor, settings)
-        result = setup.exec()
-        setup_monitor.close()
-        if result != QDialog.DialogCode.Accepted:
-            return 0
+    # Controller setup is no longer a first-run requirement. Start the tray
+    # application immediately; it monitors in the background and detects
+    # controllers whenever they are connected.
     tray_app = TrayApplication(app)
     handshake_path=os.environ.pop("XCH_UPDATE_HANDSHAKE",None)
     expected_version=os.environ.pop("XCH_EXPECTED_VERSION",None)
