@@ -1,5 +1,6 @@
 ## TL;DR — What’s new since v2.0.23
 
+- **Simpler first launch:** Removed the mandatory controller-connection wizard. After the first-launch notice, the app starts in the system tray and continues monitoring for controllers, even when none is connected.
 - **Cleaner interface:** Refined home-screen spacing, action-button sizing and alignment, title/version placement, About-page typography, and the About information icon.
 - **Better update experience:** Added download progress and a three-second relaunch countdown.
 - **More reliable updates:** Improved executable replacement, rollback handling, and updater relaunch detection.
