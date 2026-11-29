@@ -1,9 +1,18 @@
+## V2.0.37 — Xbox Mode shortcut diagnostics
+
+- Replaced the opaque `pynput` shortcut path with native Windows `SendInput`.
+- Corrected the native keyboard input structure for 64-bit Windows and explicitly marks the Windows key as an extended key.
+- Logs how many of the six shortcut events Windows accepted, along with the Windows error code when the complete chord is not accepted.
+- This confirms Windows input submission only; it does not prove Game Bar saved a clip.
+
+This is a compatibility improvement and diagnostic step for Windows 11 Xbox Mode. It does not introduce the native Game Bar companion widget planned for a future V3.
+
 ## TL;DR — What’s new since v2.0.23
 
+- **Simpler first launch:** Removed the mandatory controller-connection wizard. After the first-launch notice, the app starts in the system tray and continues monitoring for controllers, even when none is connected.
 - **Cleaner interface:** Refined home-screen spacing, action-button sizing and alignment, title/version placement, About-page typography, and the About information icon.
 - **Better update experience:** Added download progress and a three-second relaunch countdown.
 - **More reliable updates:** Improved executable replacement, rollback handling, and updater relaunch detection.
-- **Fixed controller battery reporting:** Preserve the last battery reading across background controller scans instead of resetting it to “Battery pending.” Refresh battery status every 60 seconds, with an immediate refresh after connection.
 - **Fixed the duplicate-instance popup:** Corrected startup verification for PyInstaller’s bootloader and application child process. The v2.0.32 → v2.0.33 in-app update was confirmed to complete without the extra popup.
 
 This release consolidates the improvements originally shipped across v2.0.24–v2.0.31. Versions v2.0.32 and v2.0.33 were used to validate the updater fix.
