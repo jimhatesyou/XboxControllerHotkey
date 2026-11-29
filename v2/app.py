@@ -54,7 +54,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.36"
+APP_VERSION = "2.0.37"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -226,37 +226,28 @@ def make_tray_icon(connected: bool) -> QIcon:
     return QIcon(canvas)
 
 
-def send_game_bar_record_that() -> None:
-    """Send Win+Alt+G using the same pynput path as the working V1.25 release."""
+def send_game_bar_record_that(log_callback=None) -> bool:
+    """Submit Win+Alt+G through native SendInput and report acceptance.
+
+    This confirms only whether Windows accepted the synthetic events, not
+    whether Game Bar ultimately saved a clip.
+    """
     if os.name != "nt":
-        return
+        if log_callback:
+            log_callback("SendInput unavailable: not running on Windows.")
+        return False
 
-    try:
-        from pynput.keyboard import Controller, Key
-        keyboard = Controller()
-        # Press modifiers first, then the trigger; release in reverse order.
-        keyboard.press(Key.cmd)
-        keyboard.press(Key.alt)
-        keyboard.press("g")
-        keyboard.release("g")
-        keyboard.release(Key.alt)
-        keyboard.release(Key.cmd)
-        return
-    except Exception:
-        # Keep a native fallback so a missing/broken pynput import does not
-        # silently disable capture. The primary supported build installs pynput.
-        pass
-
-    user32 = ctypes.windll.user32
     INPUT_KEYBOARD = 1
     KEYEVENTF_KEYUP = 0x0002
+    KEYEVENTF_EXTENDEDKEY = 0x0001
     VK_LWIN, VK_MENU, VK_G = 0x5B, 0x12, 0x47
+    ULONG_PTR = ctypes.c_size_t
 
     class KEYBDINPUT(ctypes.Structure):
         _fields_ = [
             ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
             ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
-            ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+            ("dwExtraInfo", ULONG_PTR),
         ]
 
     class INPUT_UNION(ctypes.Union):
@@ -265,16 +256,50 @@ def send_game_bar_record_that() -> None:
     class INPUT(ctypes.Structure):
         _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
 
-    def key(vk: int, up: bool = False):
-        extra = ctypes.c_ulong(0)
-        return INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(ki=KEYBDINPUT(
-            vk, 0, KEYEVENTF_KEYUP if up else 0, 0, ctypes.pointer(extra)
-        )))
+    def key(vk: int, flags: int = 0):
+        return INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(
+            ki=KEYBDINPUT(vk, 0, flags, 0, 0)
+        ))
 
-    sequence = [key(VK_LWIN), key(VK_MENU), key(VK_G),
-                key(VK_G, True), key(VK_MENU, True), key(VK_LWIN, True)]
-    arr = (INPUT * len(sequence))(*sequence)
-    user32.SendInput(len(sequence), ctypes.byref(arr), ctypes.sizeof(INPUT))
+    sequence = [
+        key(VK_LWIN, KEYEVENTF_EXTENDEDKEY),
+        key(VK_MENU),
+        key(VK_G),
+        key(VK_G, KEYEVENTF_KEYUP),
+        key(VK_MENU, KEYEVENTF_KEYUP),
+        key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+    ]
+    inputs = (INPUT * len(sequence))(*sequence)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    send_input = user32.SendInput
+    send_input.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    send_input.restype = wintypes.UINT
+    ctypes.set_last_error(0)
+    inserted = int(send_input(len(inputs), inputs, ctypes.sizeof(INPUT)))
+    error = ctypes.get_last_error()
+
+    if inserted == len(inputs):
+        message = (
+            f"SendInput accepted all {inserted}/{len(inputs)} Win+Alt+G events. "
+            "Game Bar capture itself is not yet confirmed."
+        )
+        success = True
+    else:
+        cleanup = (INPUT * 3)(
+            key(VK_G, KEYEVENTF_KEYUP),
+            key(VK_MENU, KEYEVENTF_KEYUP),
+            key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+        )
+        send_input(len(cleanup), cleanup, ctypes.sizeof(INPUT))
+        message = (
+            f"SendInput accepted only {inserted}/{len(inputs)} Win+Alt+G events "
+            f"(GetLastError={error}). Windows did not accept the complete chord."
+        )
+        success = False
+
+    if log_callback:
+        log_callback(message)
+    return success
 
 
 def get_xinput_battery() -> str:
@@ -2870,7 +2895,7 @@ class XInputHotkeyWorker(threading.Thread):
                         f"XInput shortcut matched ({self.monitor.shortcut_controls}); sending Win+Alt+G"
                     )
                     self.record_callback()
-                    send_game_bar_record_that()
+                    send_game_bar_record_that(self.log_callback)
 
                 previous_combo = bool(combo)
             except Exception as exc:
