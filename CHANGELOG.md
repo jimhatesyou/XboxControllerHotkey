@@ -8,6 +8,20 @@ All notable changes to XboxControllerHotkey are documented here.
 - Preserve the last known controller battery reading across routine background scans instead of resetting it to “Battery pending.”
 - Refresh battery status every 60 seconds and shortly after controller connection.
 
+## [2.0.37] - 2026-11-28
+
+### Changed
+- Replace the pynput shortcut path with native Windows SendInput for Win+Alt+G.
+- Correct the 64-bit keyboard input structure and explicitly flag the Windows key as extended.
+- Log the number of accepted keyboard events and GetLastError when Windows does not accept the complete shortcut chord. This verifies input submission, not Game Bar clip creation.
+
+## [2.0.36] - 2026-11-28
+
+### Changed
+- Removed the mandatory first-run controller connection wizard and its connection-method preference selection.
+- Launch directly into the system tray after the existing first-launch notice, even when no controller is connected.
+- Keep controller detection, automatic connection handling, and controller selection available from the running app.
+
 ## [2.0.34] - 2026-11-28
 
 ### TL;DR
