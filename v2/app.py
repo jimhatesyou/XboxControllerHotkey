@@ -54,7 +54,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.34"
+APP_VERSION = "2.0.36"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -909,149 +909,6 @@ def open_capture_settings():
         return QDesktopServices.openUrl(QUrl(CAPTURE_SETTINGS_URI))
     except Exception:
         return False
-
-
-class FirstRunSetup(QDialog):
-    """First-run connection preference and controller enrollment."""
-    METHODS = [
-        ("Xbox Wireless Adapter", "Microsoft proprietary wireless adapter", "radio-tower", "xbox_adapter"),
-        ("Bluetooth", "Built-in or USB Bluetooth", "bluetooth", "bluetooth"),
-        ("USB cable", "Direct wired connection", "usb", "usb"),
-    ]
-
-    def __init__(self, monitor: ControllerMonitor, settings: QSettings, parent=None):
-        super().__init__(parent)
-        self.monitor = monitor
-        self.settings = settings
-        self.selected_method = "auto"
-        self.detected_info = None
-        self.setWindowTitle(APP_NAME + " — Setup")
-        self.setFixedWidth(390)
-        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setStyleSheet("""
-            QDialog { background:transparent; color:#F2F4F7; }
-            QLabel { color:#F2F4F7; background:transparent; }
-            QLabel#muted { color:#9BA3AF; font-size:11px; }
-            QLabel#heading { font-size:18px; font-weight:700; }
-            QPushButton#method {
-                text-align:left; background:rgba(25,29,36,205); border:1px solid rgba(120,130,145,90);
-                border-radius:10px; padding:13px; color:#F2F4F7; font-size:12px;
-            }
-            QPushButton#method:hover { background:rgba(42,49,60,225); border:1px solid #647184; }
-            QPushButton#method:checked { background:rgba(32,56,43,235); border:1px solid #38B56A; }
-            QPushButton#continue {
-                background:#00D451; color:white; border:0; border-radius:9px;
-                padding:11px; font-weight:650;
-            }
-            QPushButton#continue:disabled { background:#343A44; color:#858D99; }
-            QPushButton#footer {
-                background:transparent; border:0; color:#8DBCF0; font-size:11px;
-                padding:5px;
-            }
-            QPushButton#footer:hover { color:#C1DEFF; }
-        """)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(11)
-
-        app_header = QLabel("XboxControllerHotkey")
-        app_header.setStyleSheet("color:#D8DEE8;font-size:10px;font-weight:600;")
-        layout.addWidget(app_header)
-
-        title = QLabel("Connect your controller")
-        title.setObjectName("heading")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title)
-        intro = QLabel("How do you normally connect your controller?")
-        intro.setObjectName("muted")
-        intro.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(intro)
-        layout.addSpacing(5)
-
-        self.method_buttons = []
-        for title_text, subtitle, icon_name, method_key in self.METHODS:
-            btn = QPushButton(f"{title_text}\n{subtitle}")
-            icon_assets = {
-                "xbox_adapter": "xbox-icon.png",
-                "bluetooth": "bluetooth-icon.png",
-                "usb": "usb-icon.png",
-            }
-            icon_path = resource_path(os.path.join("assets", icon_assets[method_key]))
-            if os.path.exists(icon_path):
-                btn.setIcon(QIcon(icon_path))
-                btn.setIconSize(QSize(28, 28))
-            btn.setObjectName("method")
-            btn.setCheckable(True)
-            btn.setAutoExclusive(True)
-            btn.clicked.connect(lambda checked=False, m=method_key: self.choose_method(m))
-            layout.addWidget(btn)
-            self.method_buttons.append(btn)
-
-        footer = QPushButton("Not sure?  Let the app detect it")
-        footer.setObjectName("footer")
-        footer.clicked.connect(lambda: self.choose_method("auto"))
-        layout.addWidget(footer, alignment=Qt.AlignmentFlag.AlignHCenter)
-
-        self.status = QLabel("Choose a connection method, then connect your controller.")
-        self.status.setObjectName("muted")
-        self.status.setWordWrap(True)
-        self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.status)
-
-        self.continue_button = QPushButton("Waiting for controller…")
-        self.continue_button.setObjectName("continue")
-        self.continue_button.setEnabled(False)
-        self.continue_button.clicked.connect(self.finish_setup)
-        layout.addWidget(self.continue_button)
-
-        self.scan_timer = QTimer(self)
-        self.scan_timer.setInterval(1000)
-        self.scan_timer.timeout.connect(self.scan)
-        self.scan_timer.start()
-        self.scan()
-
-    def paintEvent(self, event):
-        paint_custom_background(self, "setup-background.png", radius=16, overlay_alpha=115)
-        super().paintEvent(event)
-
-    def resizeEvent(self, event):
-        rounded_widget_mask(self, 16)
-        super().resizeEvent(event)
-
-    def choose_method(self, method):
-        self.selected_method = method
-        if method == "auto":
-            self.status.setText("Automatic detection selected. Connect your controller.")
-        else:
-            display = next((x[0] for x in self.METHODS if x[3] == method), method)
-            self.status.setText(f"Preferred connection: {display}. Connect your controller.")
-        self.scan()
-
-    def scan(self):
-        info = self.monitor.refresh()
-        if info:
-            self.detected_info = info
-            self.status.setText(f"Detected: {info.name}\nIs this the controller you want to use?")
-            self.continue_button.setText("Use this controller")
-            self.continue_button.setEnabled(True)
-        else:
-            self.detected_info = None
-            self.continue_button.setText("Waiting for controller…")
-            self.continue_button.setEnabled(False)
-
-    def finish_setup(self):
-        if not self.detected_info:
-            return
-        info = self.detected_info
-        self.settings.setValue("setupComplete", True)
-        self.settings.setValue("preferredConnection", self.selected_method)
-        self.settings.setValue("controllerGuid", info.guid)
-        self.settings.setValue("selectedControllerGuid", info.guid)
-        self.settings.setValue("controllerName", info.name)
-        self.settings.setValue("exclusiveDevice", True)
-        self.accept()
-
 
 
 class ShortcutDialog(QDialog):
@@ -3581,13 +3438,9 @@ def main():
             return 0
         settings.setValue("firstLaunchNoticeAcknowledged", True)
 
-    if not settings.value("setupComplete", False, type=bool):
-        setup_monitor = ControllerMonitor()
-        setup = FirstRunSetup(setup_monitor, settings)
-        result = setup.exec()
-        setup_monitor.close()
-        if result != QDialog.DialogCode.Accepted:
-            return 0
+    # Controller setup is no longer a first-run requirement. Start the tray
+    # application immediately; it monitors in the background and detects
+    # controllers whenever they are connected.
     tray_app = TrayApplication(app)
     handshake_path=os.environ.pop("XCH_UPDATE_HANDSHAKE",None)
     expected_version=os.environ.pop("XCH_EXPECTED_VERSION",None)
