@@ -54,7 +54,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.37"
+APP_VERSION = "2.0.38"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -227,80 +227,38 @@ def make_tray_icon(connected: bool) -> QIcon:
 
 
 def send_game_bar_record_that(log_callback=None) -> bool:
-    """Submit Win+Alt+G through native SendInput and report acceptance.
+    """Submit Win+Alt+G using the proven pynput Controller sequence.
 
-    This confirms only whether Windows accepted the synthetic events, not
-    whether Game Bar ultimately saved a clip.
+    A successful return confirms pynput submitted the key sequence; it does
+    not confirm that Xbox Game Bar ultimately saved a clip.
     """
     if os.name != "nt":
         if log_callback:
-            log_callback("SendInput unavailable: not running on Windows.")
+            log_callback("pynput keyboard injection unavailable: not running on Windows.")
         return False
 
-    INPUT_KEYBOARD = 1
-    KEYEVENTF_KEYUP = 0x0002
-    KEYEVENTF_EXTENDEDKEY = 0x0001
-    VK_LWIN, VK_MENU, VK_G = 0x5B, 0x12, 0x47
-    ULONG_PTR = ctypes.c_size_t
+    try:
+        from pynput.keyboard import Controller, Key
 
-    class KEYBDINPUT(ctypes.Structure):
-        _fields_ = [
-            ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
-            ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
-            ("dwExtraInfo", ULONG_PTR),
-        ]
-
-    class INPUT_UNION(ctypes.Union):
-        _fields_ = [("ki", KEYBDINPUT)]
-
-    class INPUT(ctypes.Structure):
-        _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
-
-    def key(vk: int, flags: int = 0):
-        return INPUT(type=INPUT_KEYBOARD, union=INPUT_UNION(
-            ki=KEYBDINPUT(vk, 0, flags, 0, 0)
-        ))
-
-    sequence = [
-        key(VK_LWIN, KEYEVENTF_EXTENDEDKEY),
-        key(VK_MENU),
-        key(VK_G),
-        key(VK_G, KEYEVENTF_KEYUP),
-        key(VK_MENU, KEYEVENTF_KEYUP),
-        key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
-    ]
-    inputs = (INPUT * len(sequence))(*sequence)
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    send_input = user32.SendInput
-    send_input.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
-    send_input.restype = wintypes.UINT
-    ctypes.set_last_error(0)
-    inserted = int(send_input(len(inputs), inputs, ctypes.sizeof(INPUT)))
-    error = ctypes.get_last_error()
-
-    if inserted == len(inputs):
-        message = (
-            f"SendInput accepted all {inserted}/{len(inputs)} Win+Alt+G events. "
-            "Game Bar capture itself is not yet confirmed."
-        )
-        success = True
-    else:
-        cleanup = (INPUT * 3)(
-            key(VK_G, KEYEVENTF_KEYUP),
-            key(VK_MENU, KEYEVENTF_KEYUP),
-            key(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
-        )
-        send_input(len(cleanup), cleanup, ctypes.sizeof(INPUT))
-        message = (
-            f"SendInput accepted only {inserted}/{len(inputs)} Win+Alt+G events "
-            f"(GetLastError={error}). Windows did not accept the complete chord."
-        )
-        success = False
+        keyboard = Controller()
+        # Match the known-working V1.25 / V2.0.34 sequence exactly.
+        keyboard.press(Key.cmd)
+        keyboard.press(Key.alt)
+        keyboard.press("g")
+        keyboard.release("g")
+        keyboard.release(Key.alt)
+        keyboard.release(Key.cmd)
+    except Exception as exc:
+        if log_callback:
+            log_callback(f"pynput keyboard injection failed: {type(exc).__name__}: {exc}")
+        return False
 
     if log_callback:
-        log_callback(message)
-    return success
-
+        log_callback(
+            "pynput submitted the Win+Alt+G sequence. "
+            "Game Bar capture itself is not yet confirmed."
+        )
+    return True
 
 def get_xinput_battery() -> str:
     """

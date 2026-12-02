@@ -1,3 +1,12 @@
+## V2.0.38 — Restore the proven Record That keyboard path
+
+- Restored the same pynput Controller press/release sequence used by the known-working V1.25 / V2.0.34 implementation.
+- Kept the current V2 tray interface, XInput controller detection, and background shortcut worker.
+- Added explicit logging for successful pynput submission and injection exceptions.
+- Removed the silent native SendInput fallback so diagnostic testing clearly identifies the active injection method.
+
+A successful pynput submission confirms that the key sequence was issued, not that Xbox Game Bar saved a clip.
+
 ## V2.0.37 — Xbox Mode shortcut diagnostics
 
 - Replaced the opaque `pynput` shortcut path with native Windows `SendInput`.

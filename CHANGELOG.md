@@ -8,6 +8,14 @@ All notable changes to XboxControllerHotkey are documented here.
 - Preserve the last known controller battery reading across routine background scans instead of resetting it to “Battery pending.”
 - Refresh battery status every 60 seconds and shortly after controller connection.
 
+## [2.0.38] - 2026-12-01
+
+### Changed
+- Restore the proven pynput Controller sequence for Xbox Game Bar Win+Alt+G.
+- Keep the existing tray UI, XInput detection, and background shortcut worker unchanged.
+- Log pynput submission or the exact injection exception; do not silently switch to a different keyboard injection backend.
+- Clarify that successful input submission does not confirm Game Bar saved a clip.
+
 ## [2.0.37] - 2026-11-28
 
 ### Changed
