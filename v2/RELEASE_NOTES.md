@@ -1,3 +1,12 @@
+## V2.0.40 — Battery diagnostics
+
+- Enumerate Windows RawGameController devices directly, in addition to Gamepad devices.
+- Record controller VID/PID, display name, wireless state, battery-report availability, capacity fields, and WinRT exceptions.
+- Record all four XInput battery-slot results rather than silently returning the first available response.
+- Write a diagnostic log to `%LOCALAPPDATA%\\XboxControllerHotkey\\battery-diagnostics.log`.
+
+This is an instrumented troubleshooting build. It is intended to identify why Windows' battery data is not reaching the app; it does not claim the battery display is fixed.
+
 ## V2.0.39 — Fix Windows gamepad battery lookup
 
 - Corrected Windows Gaming Input battery detection by converting Gamepad objects to RawGameController objects using the supported API before matching controller hardware IDs.

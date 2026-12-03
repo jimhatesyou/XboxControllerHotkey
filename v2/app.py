@@ -56,7 +56,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.39"
+APP_VERSION = "2.0.40"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -262,37 +262,21 @@ def send_game_bar_record_that(log_callback=None) -> bool:
         )
     return True
 
-def get_xinput_battery() -> str:
-    """
-    XInput reports a coarse battery state (empty/low/medium/full), not a
-    reliable percentage. Some Bluetooth/third-party drivers expose no data.
-    """
-    if os.name != "nt":
-        return "Battery unavailable"
-    class XINPUT_BATTERY_INFORMATION(ctypes.Structure):
-        _fields_ = [("BatteryType", ctypes.c_ubyte), ("BatteryLevel", ctypes.c_ubyte)]
+BATTERY_DIAGNOSTICS_PATH = os.path.join(
+    os.environ.get("LOCALAPPDATA", tempfile.gettempdir()),
+    APP_NAME,
+    "battery-diagnostics.log",
+)
 
-    battery_types = {0: "Disconnected", 1: "Wired", 2: "Alkaline", 3: "NiMH"}
-    levels = {0: "Empty", 1: "Low", 2: "Medium", 3: "Full"}
-    for dll_name in ("xinput1_4", "xinput1_3", "xinput9_1_0"):
-        try:
-            dll = ctypes.WinDLL(dll_name)
-            fn = dll.XInputGetBatteryInformation
-            fn.argtypes = [ctypes.c_uint, ctypes.c_ubyte, ctypes.POINTER(XINPUT_BATTERY_INFORMATION)]
-            fn.restype = ctypes.c_uint
-            for user_index in range(4):
-                info = XINPUT_BATTERY_INFORMATION()
-                # BATTERY_DEVTYPE_GAMEPAD = 0
-                if fn(user_index, 0, ctypes.byref(info)) == 0:
-                    if info.BatteryType == 0:
-                        continue
-                    if info.BatteryType == 1:
-                        return "Wired power"
-                    level = levels.get(info.BatteryLevel, "Unknown")
-                    return level
-        except (OSError, AttributeError):
-            continue
-    return "Battery unavailable"
+
+def _battery_diag(message: str):
+    """Append battery API diagnostics without affecting controller monitoring."""
+    try:
+        os.makedirs(os.path.dirname(BATTERY_DIAGNOSTICS_PATH), exist_ok=True)
+        with open(BATTERY_DIAGNOSTICS_PATH, "a", encoding="utf-8") as log:
+            log.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+    except Exception:
+        pass
 
 
 def _read_attr(obj, *names):
@@ -306,70 +290,188 @@ def _read_attr(obj, *names):
     return None
 
 
-def get_precise_gamepad_battery(active_guid: str = "") -> Optional[str]:
-    """Read the battery report from the Windows gamepad matching the SDL VID/PID.
+def _battery_report_values(report, label):
+    """Return usable capacity values and log the exact WinRT report contents."""
+    if report is None:
+        _battery_diag(f"{label}: battery report is None")
+        return None, None
 
-    Gamepad does not expose a RawGameController property. Convert it through
-    RawGameController.FromGameController before reading hardware identifiers.
-    """
+    remaining = _read_attr(
+        report,
+        "remaining_capacity_in_milliwatt_hours",
+        "RemainingCapacityInMilliwattHours",
+    )
+    full = _read_attr(
+        report,
+        "full_charge_capacity_in_milliwatt_hours",
+        "FullChargeCapacityInMilliwattHours",
+    )
+    design = _read_attr(
+        report,
+        "design_capacity_in_milliwatt_hours",
+        "DesignCapacityInMilliwattHours",
+    )
+    rate = _read_attr(
+        report,
+        "charge_rate_in_milliwatts",
+        "ChargeRateInMilliwatts",
+    )
+    _battery_diag(
+        f"{label}: report_type={type(report).__name__}, remaining={remaining!r}, "
+        f"full={full!r}, design={design!r}, charge_rate={rate!r}"
+    )
+    try:
+        if remaining is not None and full is not None and float(full) > 0:
+            return float(remaining), float(full)
+    except Exception as exc:
+        _battery_diag(f"{label}: capacity conversion failed: {type(exc).__name__}: {exc}")
+    return None, None
+
+
+def _try_battery_report(controller, label):
+    try:
+        report = controller.try_get_battery_report()
+        _battery_diag(f"{label}: TryGetBatteryReport returned {'report' if report is not None else 'None'}")
+        return report
+    except Exception as exc:
+        _battery_diag(f"{label}: TryGetBatteryReport raised {type(exc).__name__}: {exc}")
+        return None
+
+
+def get_xinput_battery() -> str:
+    """Read XInput's coarse battery state and record every user-slot response."""
+    if os.name != "nt":
+        _battery_diag("XInput skipped: platform is not Windows")
+        return "Battery unavailable"
+
+    class XINPUT_BATTERY_INFORMATION(ctypes.Structure):
+        _fields_ = [("BatteryType", ctypes.c_ubyte), ("BatteryLevel", ctypes.c_ubyte)]
+
+    levels = {0: "Empty", 1: "Low", 2: "Medium", 3: "Full"}
+    for dll_name in ("xinput1_4", "xinput1_3", "xinput9_1_0"):
+        try:
+            dll = ctypes.WinDLL(dll_name)
+            fn = dll.XInputGetBatteryInformation
+            fn.argtypes = [ctypes.c_uint, ctypes.c_ubyte, ctypes.POINTER(XINPUT_BATTERY_INFORMATION)]
+            fn.restype = ctypes.c_uint
+            _battery_diag(f"XInput loaded {dll_name}")
+            for user_index in range(4):
+                info = XINPUT_BATTERY_INFORMATION()
+                result = fn(user_index, 0, ctypes.byref(info))
+                if result == 0:
+                    _battery_diag(
+                        f"XInput slot {user_index}: success, type={info.BatteryType}, "
+                        f"level={info.BatteryLevel} ({levels.get(info.BatteryLevel, 'Unknown')})"
+                    )
+                    if info.BatteryType == 0:
+                        continue
+                    if info.BatteryType == 1:
+                        return "Wired power"
+                    return levels.get(info.BatteryLevel, "Unknown")
+                _battery_diag(f"XInput slot {user_index}: HRESULT/error={result}")
+        except (OSError, AttributeError) as exc:
+            _battery_diag(f"XInput {dll_name} unavailable: {type(exc).__name__}: {exc}")
+            continue
+    _battery_diag("XInput result: no slot returned a battery report")
+    return "Battery unavailable"
+
+
+def get_precise_gamepad_battery(active_guid: str = "") -> Optional[str]:
+    """Inspect both WinRT Gamepad and RawGameController collections for battery data."""
+    _battery_diag(f"--- WinRT battery scan; active_guid={active_guid!r}; log={BATTERY_DIAGNOSTICS_PATH}")
+    if WinRTGamepad is None:
+        _battery_diag("WinRT Gamepad import unavailable")
+    if WinRTRawGameController is None:
+        _battery_diag("WinRT RawGameController import unavailable")
     if WinRTGamepad is None or WinRTRawGameController is None:
         return None
+
     wanted = _guid_vid_pid(active_guid)
+    _battery_diag(f"SDL GUID VID/PID parse: {wanted!r}")
     if not wanted:
+        _battery_diag("Cannot match WinRT device: SDL GUID did not contain a usable VID/PID")
         return None
+
+    raw_devices = []
+    gamepads = []
     try:
-        matching_reports = []
-        for gamepad in list(WinRTGamepad.gamepads):
+        raw_devices = list(WinRTRawGameController.raw_game_controllers)
+        _battery_diag(f"RawGameController collection count={len(raw_devices)}")
+    except Exception as exc:
+        _battery_diag(f"RawGameController enumeration failed: {type(exc).__name__}: {exc}")
+
+    try:
+        gamepads = list(WinRTGamepad.gamepads)
+        _battery_diag(f"Gamepad collection count={len(gamepads)}")
+    except Exception as exc:
+        _battery_diag(f"Gamepad enumeration failed: {type(exc).__name__}: {exc}")
+
+    matching = []
+    for index, raw in enumerate(raw_devices):
+        try:
+            vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
+            product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
+            display = _read_attr(raw, "display_name", "DisplayName")
+            wireless = _read_attr(raw, "is_wireless", "IsWireless")
+            identity = (int(vendor), int(product)) if vendor is not None and product is not None else None
+            _battery_diag(
+                f"Raw[{index}]: name={display!r}, vid_pid={identity!r}, "
+                f"wireless={wireless!r}, matches={identity == wanted}"
+            )
+            report = _try_battery_report(raw, f"Raw[{index}]")
+            capacities = _battery_report_values(report, f"Raw[{index}]")
+            if identity == wanted and capacities[0] is not None:
+                matching.append(capacities)
+        except Exception as exc:
+            _battery_diag(f"Raw[{index}] inspection failed: {type(exc).__name__}: {exc}")
+
+    # Some drivers expose a useful Gamepad report even when the raw collection
+    # does not return a report. Convert each Gamepad to its raw identity first.
+    if not matching:
+        for index, gamepad in enumerate(gamepads):
             try:
                 raw = WinRTRawGameController.from_game_controller(gamepad)
                 vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
                 product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
-                if vendor is None or product is None:
-                    continue
-                if (int(vendor), int(product)) != wanted:
-                    continue
-
-                # Query the raw controller first. The Gamepad interface is a
-                # fallback for drivers that expose the report only there.
-                report = raw.try_get_battery_report()
-                if report is None:
-                    report = gamepad.try_get_battery_report()
-                if report is None:
-                    continue
-                remaining = _read_attr(
-                    report,
-                    "remaining_capacity_in_milliwatt_hours",
-                    "RemainingCapacityInMilliwattHours",
+                display = _read_attr(raw, "display_name", "DisplayName")
+                identity = (int(vendor), int(product)) if vendor is not None and product is not None else None
+                _battery_diag(
+                    f"Gamepad[{index}]: name={display!r}, converted_vid_pid={identity!r}, "
+                    f"matches={identity == wanted}"
                 )
-                full = _read_attr(
-                    report,
-                    "full_charge_capacity_in_milliwatt_hours",
-                    "FullChargeCapacityInMilliwattHours",
-                )
-                if remaining is None or full is None or int(full) <= 0:
+                if identity != wanted:
                     continue
-                matching_reports.append((float(remaining), float(full)))
-            except Exception:
-                # One unsupported WinRT controller must not block other pads.
-                continue
+                report = _try_battery_report(gamepad, f"Gamepad[{index}]")
+                capacities = _battery_report_values(report, f"Gamepad[{index}]")
+                if capacities[0] is None:
+                    report = _try_battery_report(raw, f"Gamepad[{index}].Raw")
+                    capacities = _battery_report_values(report, f"Gamepad[{index}].Raw")
+                if capacities[0] is not None:
+                    matching.append(capacities)
+            except Exception as exc:
+                _battery_diag(f"Gamepad[{index}] inspection failed: {type(exc).__name__}: {exc}")
 
-        # VID/PID identifies a model, not a unique physical controller. If
-        # multiple identical controllers are present, do not guess which one
-        # belongs to the active SDL instance.
-        if len(matching_reports) != 1:
-            return None
-        remaining, full = matching_reports[0]
-        percent = round(max(0, min(100, (remaining / full) * 100)))
-        return f"{percent}%"
-    except Exception:
+    if len(matching) != 1:
+        _battery_diag(
+            f"WinRT match result: {len(matching)} valid matching reports; "
+            "expected exactly one, so percentage was not selected"
+        )
         return None
+
+    remaining, full = matching[0]
+    percent = round(max(0, min(100, (remaining / full) * 100)))
+    _battery_diag(f"WinRT battery result: {percent}%")
+    return f"{percent}%"
+
 
 def get_controller_battery(active_guid: str = "") -> str:
     precise = get_precise_gamepad_battery(active_guid)
     if precise is not None:
+        _battery_diag(f"Final battery result: WinRT {precise}")
         return precise
-    # XInput exposes only Empty/Low/Medium/Full, not a numeric percentage.
-    return get_xinput_battery()
+    fallback = get_xinput_battery()
+    _battery_diag(f"Final battery result: XInput fallback {fallback}")
+    return fallback
 
 
 def _guid_vid_pid(guid: str):

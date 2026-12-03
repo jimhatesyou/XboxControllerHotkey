@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.40] - 2026-12-03
+
+### Added
+- Added detailed battery diagnostics for Windows Gaming Input and all four XInput user slots.
+- Enumerate RawGameController devices directly as well as Gamepad devices, recording device identity, wireless state, battery-report availability, capacity values, and API exceptions.
+- Write diagnostics to `%LOCALAPPDATA%\\XboxControllerHotkey\\battery-diagnostics.log` without changing the main UI.
+
+
 All notable changes to XboxControllerHotkey are documented here.
 
 ## [2.0.39] - 2026-12-02
