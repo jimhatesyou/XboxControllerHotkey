@@ -1,3 +1,11 @@
+## V2.0.41 — Fix SDL controller identity matching
+
+- Correct the SDL GUID product-ID byte offset used when extracting USB VID/PID.
+- This allows the battery lookup to match the active SDL controller against Windows Gaming Input device identities and proceed to inspect battery reports.
+- Keep V2.0.40 diagnostic logging so the next run can confirm whether matching succeeds and whether Windows returns a battery report.
+
+This fixes a confirmed parsing failure from the V2.0.40 diagnostic log. Battery reporting still depends on Windows exposing a usable battery report for the matching controller.
+
 ## V2.0.40 — Battery diagnostics
 
 - Enumerate Windows RawGameController devices directly, in addition to Gamepad devices.

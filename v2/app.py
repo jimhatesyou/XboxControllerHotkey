@@ -56,7 +56,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.40"
+APP_VERSION = "2.0.41"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -475,14 +475,16 @@ def get_controller_battery(active_guid: str = "") -> str:
 
 
 def _guid_vid_pid(guid: str):
-    """Extract VID/PID from SDL's standard 32-hex-character joystick GUID."""
+    """Extract USB VID/PID from SDL's 32-hex-character joystick GUID."""
     value = re.sub(r"[^0-9a-fA-F]", "", str(guid or ""))
     if len(value) != 32:
         return None
     try:
-        # SDL encodes the USB vendor/product bytes little-endian in the GUID.
+        # SDL GUID layout: vendor is bytes 4-5 and product is bytes 8-9.
+        # Both 16-bit fields are stored little-endian; the remaining GUID
+        # bytes contain bus/version/driver data and are not the product ID.
         vid = int.from_bytes(bytes.fromhex(value[8:12]), "little")
-        pid = int.from_bytes(bytes.fromhex(value[12:16]), "little")
+        pid = int.from_bytes(bytes.fromhex(value[16:20]), "little")
         if not vid or not pid:
             return None
         return vid, pid

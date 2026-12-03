@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.41] - 2026-12-03
+
+### Fixed
+- Correct SDL joystick GUID product-ID extraction so Windows Gaming Input can match the active controller to its RawGameController/Gamepad device.
+- Preserve existing battery-report lookup and XInput fallback; no UI or controller-input behavior changed.
+
 ## [2.0.40] - 2026-12-03
 
 ### Added
