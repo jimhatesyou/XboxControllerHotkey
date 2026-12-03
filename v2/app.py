@@ -49,12 +49,14 @@ try:
     # Optional Python/WinRT projection. When available, Windows Gaming Input
     # can expose remaining/full capacity for a connected gamepad.
     from winsdk.windows.gaming.input import Gamepad as WinRTGamepad
+    from winsdk.windows.gaming.input import RawGameController as WinRTRawGameController
 except Exception:
     WinRTGamepad = None
+    WinRTRawGameController = None
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.38"
+APP_VERSION = "2.0.39"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -305,8 +307,12 @@ def _read_attr(obj, *names):
 
 
 def get_precise_gamepad_battery(active_guid: str = "") -> Optional[str]:
-    """Use a WinRT battery report only when its raw controller VID/PID matches SDL."""
-    if WinRTGamepad is None:
+    """Read the battery report from the Windows gamepad matching the SDL VID/PID.
+
+    Gamepad does not expose a RawGameController property. Convert it through
+    RawGameController.FromGameController before reading hardware identifiers.
+    """
+    if WinRTGamepad is None or WinRTRawGameController is None:
         return None
     wanted = _guid_vid_pid(active_guid)
     if not wanted:
@@ -314,25 +320,41 @@ def get_precise_gamepad_battery(active_guid: str = "") -> Optional[str]:
     try:
         matching_reports = []
         for gamepad in list(WinRTGamepad.gamepads):
-            raw = _read_attr(gamepad, "raw_game_controller", "RawGameController")
-            if raw is None:
+            try:
+                raw = WinRTRawGameController.from_game_controller(gamepad)
+                vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
+                product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
+                if vendor is None or product is None:
+                    continue
+                if (int(vendor), int(product)) != wanted:
+                    continue
+
+                # Query the raw controller first. The Gamepad interface is a
+                # fallback for drivers that expose the report only there.
+                report = raw.try_get_battery_report()
+                if report is None:
+                    report = gamepad.try_get_battery_report()
+                if report is None:
+                    continue
+                remaining = _read_attr(
+                    report,
+                    "remaining_capacity_in_milliwatt_hours",
+                    "RemainingCapacityInMilliwattHours",
+                )
+                full = _read_attr(
+                    report,
+                    "full_charge_capacity_in_milliwatt_hours",
+                    "FullChargeCapacityInMilliwattHours",
+                )
+                if remaining is None or full is None or int(full) <= 0:
+                    continue
+                matching_reports.append((float(remaining), float(full)))
+            except Exception:
+                # One unsupported WinRT controller must not block other pads.
                 continue
-            vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
-            product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
-            if vendor is None or product is None:
-                continue
-            if (int(vendor), int(product)) != wanted:
-                continue
-            report = gamepad.try_get_battery_report()
-            if report is None:
-                continue
-            remaining = _read_attr(report, "remaining_capacity_in_milliwatt_hours", "RemainingCapacityInMilliwattHours")
-            full = _read_attr(report, "full_charge_capacity_in_milliwatt_hours", "FullChargeCapacityInMilliwattHours")
-            if remaining is None or full is None or int(full) <= 0:
-                continue
-            matching_reports.append((float(remaining), float(full)))
+
         # VID/PID identifies a model, not a unique physical controller. If
-        # multiple identical controllers are present, do not guess which report
+        # multiple identical controllers are present, do not guess which one
         # belongs to the active SDL instance.
         if len(matching_reports) != 1:
             return None
@@ -341,7 +363,6 @@ def get_precise_gamepad_battery(active_guid: str = "") -> Optional[str]:
         return f"{percent}%"
     except Exception:
         return None
-
 
 def get_controller_battery(active_guid: str = "") -> str:
     precise = get_precise_gamepad_battery(active_guid)

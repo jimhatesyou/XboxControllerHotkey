@@ -2,6 +2,13 @@
 
 All notable changes to XboxControllerHotkey are documented here.
 
+## [2.0.39] - 2026-12-02
+
+### Fixed
+- Correctly obtain each Windows Gamepad's RawGameController through the documented conversion API before matching its hardware VID/PID.
+- Read the matching raw controller's battery report, with a Gamepad-level report fallback.
+- Isolate unsupported WinRT devices so one controller cannot prevent battery reads from other connected gamepads.
+
 ## [2.0.35] - 2026-11-28
 
 ### Fixed

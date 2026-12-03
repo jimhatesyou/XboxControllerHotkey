@@ -1,3 +1,11 @@
+## V2.0.39 — Fix Windows gamepad battery lookup
+
+- Corrected Windows Gaming Input battery detection by converting Gamepad objects to RawGameController objects using the supported API before matching controller hardware IDs.
+- Read battery reports from the matching raw controller, with a Gamepad-level fallback for compatible drivers.
+- Keep the existing XInput coarse battery fallback and controller-selection behavior.
+
+Battery percentages are shown only when Windows exposes a valid remaining/full capacity report for an unambiguous matching controller.
+
 ## V2.0.38 — Restore the proven Record That keyboard path
 
 - Restored the same pynput Controller press/release sequence used by the known-working V1.25 / V2.0.34 implementation.
