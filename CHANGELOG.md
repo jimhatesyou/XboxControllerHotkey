@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.42] - 2026-12-03
+
+### Fixed
+- Prefer the matching Windows Gamepad battery report over the RawGameController HID report, retaining the raw report as fallback.
+- Log both report sources and identify which source supplies the displayed percentage.
+
+
 ## [2.0.41] - 2026-12-03
 
 ### Fixed

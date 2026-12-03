@@ -56,7 +56,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.41"
+APP_VERSION = "2.0.42"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -377,90 +377,94 @@ def get_xinput_battery() -> str:
 
 
 def get_precise_gamepad_battery(active_guid: str = "") -> Optional[str]:
-    """Inspect both WinRT Gamepad and RawGameController collections for battery data."""
+    """Prefer the matching Gamepad battery report; retain raw HID as fallback."""
     _battery_diag(f"--- WinRT battery scan; active_guid={active_guid!r}; log={BATTERY_DIAGNOSTICS_PATH}")
-    if WinRTGamepad is None:
-        _battery_diag("WinRT Gamepad import unavailable")
-    if WinRTRawGameController is None:
-        _battery_diag("WinRT RawGameController import unavailable")
     if WinRTGamepad is None or WinRTRawGameController is None:
+        _battery_diag(
+            f"WinRT imports unavailable: Gamepad={WinRTGamepad is not None}, "
+            f"RawGameController={WinRTRawGameController is not None}"
+        )
         return None
-
     wanted = _guid_vid_pid(active_guid)
     _battery_diag(f"SDL GUID VID/PID parse: {wanted!r}")
     if not wanted:
         _battery_diag("Cannot match WinRT device: SDL GUID did not contain a usable VID/PID")
         return None
-
-    raw_devices = []
-    gamepads = []
     try:
         raw_devices = list(WinRTRawGameController.raw_game_controllers)
         _battery_diag(f"RawGameController collection count={len(raw_devices)}")
     except Exception as exc:
+        raw_devices = []
         _battery_diag(f"RawGameController enumeration failed: {type(exc).__name__}: {exc}")
-
     try:
         gamepads = list(WinRTGamepad.gamepads)
         _battery_diag(f"Gamepad collection count={len(gamepads)}")
     except Exception as exc:
+        gamepads = []
         _battery_diag(f"Gamepad enumeration failed: {type(exc).__name__}: {exc}")
 
-    matching = []
+    raw_matches = []
     for index, raw in enumerate(raw_devices):
         try:
             vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
             product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
             display = _read_attr(raw, "display_name", "DisplayName")
-            wireless = _read_attr(raw, "is_wireless", "IsWireless")
             identity = (int(vendor), int(product)) if vendor is not None and product is not None else None
-            _battery_diag(
-                f"Raw[{index}]: name={display!r}, vid_pid={identity!r}, "
-                f"wireless={wireless!r}, matches={identity == wanted}"
-            )
-            report = _try_battery_report(raw, f"Raw[{index}]")
-            capacities = _battery_report_values(report, f"Raw[{index}]")
-            if identity == wanted and capacities[0] is not None:
-                matching.append(capacities)
+            _battery_diag(f"Raw[{index}]: name={display!r}, vid_pid={identity!r}, matches={identity == wanted}")
+            if identity == wanted:
+                capacities = _battery_report_values(_try_battery_report(raw, f"Raw[{index}]"), f"Raw[{index}]")
+                if capacities[0] is not None:
+                    raw_matches.append(capacities)
         except Exception as exc:
             _battery_diag(f"Raw[{index}] inspection failed: {type(exc).__name__}: {exc}")
 
-    # Some drivers expose a useful Gamepad report even when the raw collection
-    # does not return a report. Convert each Gamepad to its raw identity first.
-    if not matching:
-        for index, gamepad in enumerate(gamepads):
-            try:
-                raw = WinRTRawGameController.from_game_controller(gamepad)
-                vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
-                product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
-                display = _read_attr(raw, "display_name", "DisplayName")
-                identity = (int(vendor), int(product)) if vendor is not None and product is not None else None
-                _battery_diag(
-                    f"Gamepad[{index}]: name={display!r}, converted_vid_pid={identity!r}, "
-                    f"matches={identity == wanted}"
+    # Always query Gamepad, even if RawGameController returned a report.
+    # Raw HID capacity values may use a different scale from the Game Bar API.
+    gamepad_matches = []
+    for index, gamepad in enumerate(gamepads):
+        try:
+            raw = WinRTRawGameController.from_game_controller(gamepad)
+            vendor = _read_attr(raw, "hardware_vendor_id", "HardwareVendorId")
+            product = _read_attr(raw, "hardware_product_id", "HardwareProductId")
+            display = _read_attr(gamepad, "display_name", "DisplayName")
+            identity = (int(vendor), int(product)) if vendor is not None and product is not None else None
+            _battery_diag(
+                f"Gamepad[{index}]: name={display!r}, converted_vid_pid={identity!r}, "
+                f"matches={identity == wanted}"
+            )
+            if identity != wanted:
+                continue
+            capacities = _battery_report_values(
+                _try_battery_report(gamepad, f"Gamepad[{index}]"), f"Gamepad[{index}]"
+            )
+            if capacities[0] is None:
+                capacities = _battery_report_values(
+                    _try_battery_report(raw, f"Gamepad[{index}].Raw"), f"Gamepad[{index}].Raw"
                 )
-                if identity != wanted:
-                    continue
-                report = _try_battery_report(gamepad, f"Gamepad[{index}]")
-                capacities = _battery_report_values(report, f"Gamepad[{index}]")
-                if capacities[0] is None:
-                    report = _try_battery_report(raw, f"Gamepad[{index}].Raw")
-                    capacities = _battery_report_values(report, f"Gamepad[{index}].Raw")
-                if capacities[0] is not None:
-                    matching.append(capacities)
-            except Exception as exc:
-                _battery_diag(f"Gamepad[{index}] inspection failed: {type(exc).__name__}: {exc}")
+            if capacities[0] is not None:
+                gamepad_matches.append(capacities)
+        except Exception as exc:
+            _battery_diag(f"Gamepad[{index}] inspection failed: {type(exc).__name__}: {exc}")
 
-    if len(matching) != 1:
+    if len(gamepad_matches) == 1:
+        remaining, full = gamepad_matches[0]
+        source = "Gamepad"
+    elif len(gamepad_matches) > 1:
+        _battery_diag(f"Ambiguous WinRT result: {len(gamepad_matches)} matching Gamepad reports")
+        return None
+    elif len(raw_matches) == 1:
+        remaining, full = raw_matches[0]
+        source = "RawGameController fallback"
+    else:
         _battery_diag(
-            f"WinRT match result: {len(matching)} valid matching reports; "
-            "expected exactly one, so percentage was not selected"
+            f"No unique usable WinRT report: Gamepad reports={len(gamepad_matches)}, "
+            f"Raw reports={len(raw_matches)}"
         )
         return None
-
-    remaining, full = matching[0]
     percent = round(max(0, min(100, (remaining / full) * 100)))
-    _battery_diag(f"WinRT battery result: {percent}%")
+    _battery_diag(
+        f"WinRT battery result: source={source}, remaining={remaining}, full={full}, percent={percent}%"
+    )
     return f"{percent}%"
 
 

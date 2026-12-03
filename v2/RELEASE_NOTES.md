@@ -1,3 +1,11 @@
+## V2.0.42 — Prefer the Windows Gamepad battery report
+
+- Query the matching Gamepad battery report even when RawGameController already returns a report.
+- Prefer the Gamepad report and retain RawGameController as a fallback.
+- Log both capacity reports and identify the selected source.
+
+This targets the V2.0.41 finding where RawGameController reported 100/1000 (10%) while Xbox Game Bar displayed 78%. The Gamepad report has not yet been verified on the user's controller.
+
 ## V2.0.41 — Fix SDL controller identity matching
 
 - Correct the SDL GUID product-ID byte offset used when extracting USB VID/PID.
