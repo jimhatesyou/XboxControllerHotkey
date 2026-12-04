@@ -1,3 +1,11 @@
+## V2.0.43 — Local diagnostics access
+
+- Replaced the updater-only diagnostics button with a Diagnostics Reports page.
+- Added buttons to open the diagnostics folder, controller/shortcut log, battery log, and updater log folder.
+- Explained what diagnostic logs may contain and what the app does not collect.
+- Reports remain local. No telemetry, automatic uploads, or background reporting were added.
+- Added a GitHub support link and warned that issue attachments may be publicly visible.
+
 ## V2.0.42 — Prefer the Windows Gamepad battery report
 
 - Query the matching Gamepad battery report even when RawGameController already returns a report.

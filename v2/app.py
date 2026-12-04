@@ -56,7 +56,7 @@ except Exception:
 
 
 APP_NAME = "XboxControllerHotkey"
-APP_VERSION = "2.0.42"
+APP_VERSION = "2.0.43"
 ACCESSORIES_AUMID = r"Microsoft.XboxDevices_8wekyb3d8bbwe!App"
 ACCESSORIES_STORE_URI = "ms-windows-store://pdp/?productid=9NBLGGH30XJ3"
 CAPTURE_SETTINGS_URI = "ms-settings:gaming-gamedvr"
@@ -1886,10 +1886,10 @@ class StatusPopover(QFrame):
         self.install_update_button.clicked.connect(self.begin_auto_update)
         about_lay.addWidget(self.install_update_button)
 
-        diagnostics_button=QPushButton("Open updater diagnostics")
+        diagnostics_button=QPushButton("Diagnostics Reports")
         diagnostics_button.setObjectName("secondary")
         diagnostics_button.setStyleSheet("font-size:16px;font-weight:800;")
-        diagnostics_button.clicked.connect(self.open_update_diagnostics)
+        diagnostics_button.clicked.connect(self.show_diagnostics)
         about_lay.addWidget(diagnostics_button)
 
         faq_button=QPushButton("FAQs")
@@ -1929,6 +1929,88 @@ class StatusPopover(QFrame):
         coffee.setAlignment(Qt.AlignmentFlag.AlignCenter)
         about_lay.addWidget(coffee)
         self.pages.addWidget(self.about_page)
+
+        # ---------------- DIAGNOSTICS ----------------
+        self.diagnostics_page=QWidget()
+        diagnostics_lay=QVBoxLayout(self.diagnostics_page)
+        diagnostics_lay.setContentsMargins(0,0,0,0)
+        diagnostics_lay.setSpacing(9)
+        diagnostics_header=QHBoxLayout()
+        diagnostics_back=QPushButton("Back")
+        diagnostics_back.setObjectName("back")
+        diagnostics_back.setIcon(QIcon(resource_path(os.path.join("assets","arrow-back-white.png"))))
+        diagnostics_back.setIconSize(QSize(16,16))
+        diagnostics_back.setFixedHeight(26)
+        diagnostics_back.clicked.connect(self.show_about)
+        diagnostics_header.addWidget(diagnostics_back)
+        diagnostics_header.addStretch()
+        diagnostics_lay.addLayout(diagnostics_header)
+
+        diagnostics_title=QLabel("Diagnostics Reports")
+        diagnostics_title.setStyleSheet("font-size:18px;font-weight:750;color:#FFFFFF;")
+        diagnostics_lay.addWidget(diagnostics_title)
+        diagnostics_intro=QLabel(
+            "Diagnostics help troubleshoot XboxControllerHotkey. Logs are saved locally "
+            "on this PC. The app does not automatically upload or send them."
+        )
+        diagnostics_intro.setStyleSheet("font-size:12px;color:#FFFFFF;")
+        diagnostics_intro.setWordWrap(True)
+        diagnostics_lay.addWidget(diagnostics_intro)
+
+        diagnostics_scope=QLabel(
+            "<b>What the logs may contain</b><br>"
+            "App version, controller connection and detection events, button-combination "
+            "detection, shortcut submission results, battery API readings, errors, and "
+            "updater activity.<br><br>"
+            "<b>What the app does not log</b><br>"
+            "Keystrokes, typed text, clipboard contents, screenshots, audio, gameplay, "
+            "browsing history, or a list of running applications."
+        )
+        diagnostics_scope.setTextFormat(Qt.TextFormat.RichText)
+        diagnostics_scope.setStyleSheet("font-size:12px;color:#D7DEE8;")
+        diagnostics_scope.setWordWrap(True)
+        diagnostics_scope.setObjectName("details")
+        diagnostics_scope.setContentsMargins(12,10,12,10)
+        diagnostics_lay.addWidget(diagnostics_scope)
+
+        open_folder_button=QPushButton("Open diagnostics folder")
+        open_folder_button.setStyleSheet("font-size:15px;font-weight:800;")
+        open_folder_button.clicked.connect(self.open_diagnostics_folder)
+        diagnostics_lay.addWidget(open_folder_button)
+
+        input_log_button=QPushButton("View controller / shortcut log")
+        input_log_button.setObjectName("secondary")
+        input_log_button.clicked.connect(lambda: self.open_diagnostic_log("input.log"))
+        diagnostics_lay.addWidget(input_log_button)
+
+        battery_log_button=QPushButton("View battery diagnostics")
+        battery_log_button.setObjectName("secondary")
+        battery_log_button.clicked.connect(lambda: self.open_diagnostic_log("battery-diagnostics.log"))
+        diagnostics_lay.addWidget(battery_log_button)
+
+        updater_log_button=QPushButton("Open updater logs")
+        updater_log_button.setObjectName("secondary")
+        updater_log_button.clicked.connect(self.open_updater_logs_folder)
+        diagnostics_lay.addWidget(updater_log_button)
+
+        diagnostics_submit=QLabel(
+            "<b>How to submit a report</b><br>"
+            "Open the diagnostics folder, review the relevant log, then attach it when "
+            "contacting the developer through the GitHub project. GitHub issue attachments "
+            "may be publicly visible, so remove anything you do not want to share."
+        )
+        diagnostics_submit.setStyleSheet("font-size:12px;color:#B8C1CE;")
+        diagnostics_submit.setWordWrap(True)
+        diagnostics_lay.addWidget(diagnostics_submit)
+
+        github_issues_button=QPushButton("Open GitHub support")
+        github_issues_button.setObjectName("secondary")
+        github_issues_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(GITHUB_REPO + "/issues/new"))
+        )
+        diagnostics_lay.addWidget(github_issues_button)
+        diagnostics_lay.addStretch(1)
+        self.pages.addWidget(self.diagnostics_page)
 
         # ---------------- FAQ ----------------
         self.faq_page=QWidget()
@@ -2415,13 +2497,43 @@ class StatusPopover(QFrame):
             # Remind me later means the next popover opening, not immediately.
             self.update_prompt_deferred = True
 
-    def open_update_diagnostics(self):
-        log_dir=os.path.join(os.environ.get("LOCALAPPDATA",tempfile.gettempdir()),APP_NAME,"update-logs")
+    def show_diagnostics(self):
+        self._show_page(self.diagnostics_page)
+
+    def _diagnostics_directory(self):
+        return os.path.join(
+            os.environ.get("LOCALAPPDATA", tempfile.gettempdir()),
+            APP_NAME,
+        )
+
+    def open_diagnostics_folder(self):
+        folder=self._diagnostics_directory()
         try:
-            os.makedirs(log_dir,exist_ok=True)
-            QDesktopServices.openUrl(QUrl.fromLocalFile(log_dir))
+            os.makedirs(folder,exist_ok=True)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
         except Exception as exc:
-            QMessageBox.warning(self,APP_NAME,f"Could not open updater diagnostics.\n\n{exc}")
+            QMessageBox.warning(self,APP_NAME,f"Could not open diagnostics folder.\\n\\n{exc}")
+
+    def open_diagnostic_log(self,filename):
+        path=os.path.join(self._diagnostics_directory(),filename)
+        if not os.path.isfile(path):
+            QMessageBox.information(
+                self,APP_NAME,
+                f"No {filename} has been created yet. Use the app normally and check again."
+            )
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):
+            QMessageBox.warning(self,APP_NAME,f"Could not open {filename}.")
+
+    def open_updater_logs_folder(self):
+        folder=os.path.join(self._diagnostics_directory(),"update-logs")
+        if not os.path.isdir(folder):
+            QMessageBox.information(
+                self,APP_NAME,
+                "No updater logs have been created yet. They appear after an update attempt."
+            )
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     def begin_auto_update(self):
         if not getattr(sys,"frozen",False) or os.name!="nt":

@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.43] - 2026-12-03
+
+### Added
+- Added a Diagnostics Reports page with local log access and clear explanations of diagnostic contents.
+- Added access to controller/shortcut logs, battery diagnostics, updater logs, and the diagnostics folder.
+- Clarified that logs remain local and are never automatically uploaded.
+
+### Changed
+- Replaced the About-page updater diagnostics button with Diagnostics Reports.
+
+
 ## [2.0.42] - 2026-12-03
 
 ### Fixed
