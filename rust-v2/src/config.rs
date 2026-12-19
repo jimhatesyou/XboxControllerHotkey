@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use tracing::{info, warn};
+use tracing::info;
 
 const CONFIG_FILE: &str = "config.toml";
 const CONFIG_DIRECTORY: &str = "XboxControllerHotkeyRust";
