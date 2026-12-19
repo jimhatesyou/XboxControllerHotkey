@@ -1,0 +1,50 @@
+name: Rust V2 CI
+
+on:
+  push:
+    branches:
+      - "rust/v2-rewrite"
+    paths:
+      - "rust-v2/**"
+      - ".github/workflows/rust-v2-ci.yml"
+  pull_request:
+    paths:
+      - "rust-v2/**"
+      - ".github/workflows/rust-v2-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Check and test (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust-v2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check all targets
+        run: cargo check --all-targets
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
