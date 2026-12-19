@@ -1,4 +1,7 @@
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -45,7 +48,9 @@ impl AppConfig {
         );
 
         anyhow::ensure!(
-            self.shortcut_controls.iter().all(|control| !control.trim().is_empty()),
+            self.shortcut_controls
+                .iter()
+                .all(|control| !control.trim().is_empty()),
             "shortcut controls cannot be empty"
         );
 
@@ -61,8 +66,8 @@ pub struct ConfigStore {
 
 impl ConfigStore {
     pub fn load_default() -> Result<Self> {
-        let base = directories::BaseDirs::new()
-            .context("Windows user data directory is unavailable")?;
+        let base =
+            directories::BaseDirs::new().context("Windows user data directory is unavailable")?;
         let directory = base.data_local_dir().join(CONFIG_DIRECTORY);
         Self::load_from_path(directory.join(CONFIG_FILE))
     }
@@ -82,9 +87,11 @@ impl ConfigStore {
 
         let raw = fs::read_to_string(&path)
             .with_context(|| format!("failed reading {}", path.display()))?;
-        let config: AppConfig = toml::from_str(&raw)
-            .with_context(|| format!("invalid TOML in {}", path.display()))?;
-        config.validate().context("configuration validation failed")?;
+        let config: AppConfig =
+            toml::from_str(&raw).with_context(|| format!("invalid TOML in {}", path.display()))?;
+        config
+            .validate()
+            .context("configuration validation failed")?;
 
         Ok(Self { path, config })
     }
