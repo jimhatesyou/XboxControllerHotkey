@@ -122,15 +122,6 @@ impl ConfigStore {
         Ok(())
     }
 
-    pub fn replace(&mut self, config: AppConfig) -> Result<()> {
-        config.validate()?;
-        self.config = config;
-        if let Err(error) = self.save() {
-            warn!(%error, "configuration save failed");
-            return Err(error);
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -146,8 +137,10 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_shortcut_controls() {
-        let mut config = AppConfig::default();
-        config.shortcut_controls = vec!["back".into(), "back".into()];
+        let config = AppConfig {
+            shortcut_controls: vec!["back".into(), "back".into()],
+            ..Default::default()
+        };
         assert!(config.validate().is_err());
     }
 
