@@ -121,7 +121,6 @@ impl ConfigStore {
 
         Ok(())
     }
-
 }
 
 #[cfg(test)]
