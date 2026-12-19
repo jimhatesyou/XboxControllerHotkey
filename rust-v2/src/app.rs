@@ -25,8 +25,8 @@ impl eframe::App for XboxControllerHotkeyApp {
                     ui.set_min_width(ui.available_width());
                     ui.heading("Controller status");
                     ui.add_space(8.0);
-                    ui.label("Controller detection is not implemented yet.");
-                    ui.label("The controller engine is the next milestone.");
+                    ui.label("Shortcut state machine implemented and covered by tests.");
+                    ui.label("Hardware controller polling is the next milestone.");
                 });
 
                 ui.add_space(16.0);
