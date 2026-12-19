@@ -1,0 +1,26 @@
+[package]
+name = "xbox-controller-hotkey"
+version = "3.0.0-dev.1"
+edition = "2024"
+rust-version = "1.85"
+description = "Independent Rust rewrite of XboxControllerHotkey V2 for Windows"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+directories = "6"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
