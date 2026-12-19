@@ -9,8 +9,8 @@ use tracing::info;
 fn main() -> anyhow::Result<()> {
     diagnostics::initialize()?;
 
-    let config = config::ConfigStore::load_default()
-        .context("failed to load application configuration")?;
+    let config =
+        config::ConfigStore::load_default().context("failed to load application configuration")?;
 
     info!(
         config_path = %config.path().display(),
@@ -28,9 +28,7 @@ fn main() -> anyhow::Result<()> {
     eframe::run_native(
         "XboxControllerHotkey",
         options,
-        Box::new(move |_creation_context| {
-            Ok(Box::new(app::XboxControllerHotkeyApp::new(config)))
-        }),
+        Box::new(move |_creation_context| Ok(Box::new(app::XboxControllerHotkeyApp::new(config)))),
     )
     .map_err(|error| anyhow::anyhow!("UI runtime failed: {error}"))
 }
