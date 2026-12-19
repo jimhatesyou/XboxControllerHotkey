@@ -1,7 +1,7 @@
 mod app;
 mod config;
 mod diagnostics;
-mod input;
+pub mod input;
 
 use anyhow::Context;
 use eframe::NativeOptions;
