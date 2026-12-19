@@ -90,10 +90,10 @@ impl std::error::Error for XInputLoadError {}
 
 #[cfg(windows)]
 mod platform {
-    use super::{ControllerState, XInputGamepad, XInputState, XInputLoadError};
+    use super::{ControllerState, XInputGamepad, XInputLoadError, XInputState};
     use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
-    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows_sys::Win32::Foundation::HMODULE;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
     type XInputGetStateFn = unsafe extern "system" fn(u32, *mut XInputState) -> u32;
 
@@ -120,10 +120,9 @@ mod platform {
                 let symbol = unsafe { GetProcAddress(module, b"XInputGetState\\0".as_ptr()) };
                 if let Some(address) = symbol {
                     let get_state = unsafe {
-                        std::mem::transmute::<
-                            unsafe extern "system" fn() -> isize,
-                            XInputGetStateFn,
-                        >(address)
+                        std::mem::transmute::<unsafe extern "system" fn() -> isize, XInputGetStateFn>(
+                            address,
+                        )
                     };
                     return Ok(Self {
                         module,
