@@ -105,12 +105,8 @@ mod tests {
 
     #[test]
     fn supports_three_control_shortcuts() {
-        let mut shortcut = ShortcutDetector::new(vec![
-            "back".into(),
-            "start".into(),
-            "guide".into(),
-        ])
-        .unwrap();
+        let mut shortcut =
+            ShortcutDetector::new(vec!["back".into(), "start".into(), "guide".into()]).unwrap();
 
         assert!(!shortcut.update(["back", "start"]));
         assert!(shortcut.update(["back", "start", "guide"]));
