@@ -38,13 +38,17 @@ jobs:
           workspaces: rust-v2
 
       - name: Check formatting
+        shell: pwsh
         run: cargo fmt --all -- --check
 
       - name: Check all targets
+        shell: pwsh
         run: cargo check --all-targets
 
       - name: Run tests
+        shell: pwsh
         run: cargo test
 
       - name: Run Clippy
+        shell: pwsh
         run: cargo clippy --all-targets -- -D warnings
