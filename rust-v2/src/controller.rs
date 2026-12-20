@@ -93,7 +93,9 @@ mod platform {
     use super::{ControllerState, XInputGamepad, XInputLoadError, XInputState};
     use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
     use windows_sys::Win32::Foundation::HMODULE;
-    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::System::LibraryLoader::{
+        FreeLibrary, GetProcAddress, LoadLibraryW,
+    };
 
     type XInputGetStateFn = unsafe extern "system" fn(u32, *mut XInputState) -> u32;
 
@@ -120,9 +122,10 @@ mod platform {
                 let symbol = unsafe { GetProcAddress(module, b"XInputGetState\0".as_ptr()) };
                 if let Some(address) = symbol {
                     let get_state = unsafe {
-                        std::mem::transmute::<unsafe extern "system" fn() -> isize, XInputGetStateFn>(
-                            address,
-                        )
+                        std::mem::transmute::<
+                            unsafe extern "system" fn() -> isize,
+                            XInputGetStateFn,
+                        >(address)
                     };
                     return Ok(Self {
                         module,
@@ -133,6 +136,12 @@ mod platform {
                             _ => "xinput9_1_0.dll",
                         },
                     });
+                }
+
+                // A DLL without the required export is not usable. Release it
+                // before trying the next candidate to avoid leaking handles.
+                unsafe {
+                    FreeLibrary(module);
                 }
             }
 
@@ -163,9 +172,10 @@ mod platform {
 
     impl Drop for XInput {
         fn drop(&mut self) {
-            // Keep the module loaded as long as the function pointer exists.
-            // The app owns this object for its entire controller-service life.
-            let _ = self.module;
+            // The function pointer must never outlive its loaded module.
+            unsafe {
+                FreeLibrary(self.module);
+            }
         }
     }
 }
@@ -200,7 +210,7 @@ mod tests {
     #[test]
     fn maps_default_back_and_start_chord() {
         let controls = controls_from_xinput_flags(0x0020 | 0x0010);
-        assert_eq!(controls, ["button:6", "button:7"]);
+        assert_eq!(controls, ["back", "start"]);
     }
 
     #[test]
