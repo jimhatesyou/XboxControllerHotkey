@@ -2,7 +2,9 @@ mod app;
 mod config;
 pub mod controller;
 mod diagnostics;
+mod hotkey;
 pub mod input;
+mod service;
 
 use anyhow::Context;
 use eframe::NativeOptions;
