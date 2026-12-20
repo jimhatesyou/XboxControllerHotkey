@@ -3,7 +3,7 @@
 #[cfg(windows)]
 pub fn trigger_record_that() {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        keybd_event, KEYEVENTF_KEYUP, VK_LWIN, VK_MENU,
+        KEYEVENTF_KEYUP, VK_LWIN, VK_MENU, keybd_event,
     };
 
     const VK_G: u8 = b'G';
