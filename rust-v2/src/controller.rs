@@ -13,8 +13,8 @@ pub const XINPUT_BUTTONS: [(u16, &str); 10] = [
     (0x8000, "button:3"), // Y
     (0x0100, "button:4"), // Left shoulder
     (0x0200, "button:5"), // Right shoulder
-    (0x0020, "back"), // Back / View
-    (0x0010, "start"), // Start / Menu
+    (0x0020, "back"),     // Back / View
+    (0x0010, "start"),    // Start / Menu
     (0x0040, "button:8"), // Left stick click
     (0x0080, "button:9"), // Right stick click
 ];
