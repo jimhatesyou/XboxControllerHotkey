@@ -117,7 +117,7 @@ mod platform {
                     continue;
                 }
 
-                let symbol = unsafe { GetProcAddress(module, b"XInputGetState\\0".as_ptr()) };
+                let symbol = unsafe { GetProcAddress(module, b"XInputGetState\0".as_ptr()) };
                 if let Some(address) = symbol {
                     let get_state = unsafe {
                         std::mem::transmute::<unsafe extern "system" fn() -> isize, XInputGetStateFn>(
