@@ -30,7 +30,8 @@ impl eframe::App for XboxControllerHotkeyApp {
         while let Some(event) = self.controller_service.try_event() {
             match event {
                 ServiceEvent::Connected(slot) => {
-                    self.controller_status = format!("Xbox controller connected (slot {})", slot + 1);
+                    self.controller_status =
+                        format!("Xbox controller connected (slot {})", slot + 1);
                 }
                 ServiceEvent::Disconnected => {
                     self.controller_status = "No Xbox controller detected".into();
@@ -73,7 +74,9 @@ impl eframe::App for XboxControllerHotkeyApp {
                 ui.label(&self.last_action);
 
                 ui.add_space(20.0);
-                ui.weak("Capture dispatch is active. Clip-file verification is not implemented yet.");
+                ui.weak(
+                    "Capture dispatch is active. Clip-file verification is not implemented yet.",
+                );
                 ui.weak("This build runs independently of the existing Python V2 installation.");
             });
         });
