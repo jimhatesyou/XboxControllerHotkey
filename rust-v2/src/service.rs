@@ -2,9 +2,9 @@
 
 use std::{
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
-        Arc,
     },
     thread::{self, JoinHandle},
     time::Duration,
